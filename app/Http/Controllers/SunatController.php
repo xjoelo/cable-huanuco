@@ -1,0 +1,367 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+
+use Greenter\Ws\Services\SunatEndpoints;
+use Greenter\See;
+use Greenter\Model\Sale\FormaPagos\FormaPagoContado;
+use Greenter\Model\Client\Client;
+use Greenter\Model\Company\Company;
+use Greenter\Model\Company\Address;
+use Greenter\Model\Sale\Invoice;
+use Greenter\Model\Sale\SaleDetail;
+use Greenter\Model\Sale\Legend;
+use Greenter\Report\XmlUtils;
+use Greenter\Xml\Builder\InvoiceBuilder;
+
+use Greenter\Model\Voided\Voided;
+use Greenter\Model\Voided\VoidedDetail;
+
+use App\Comprobante;
+use App\ComprobanteDetalle;
+use App\Numeracion;
+
+use Carbon\Carbon;
+
+class SunatController extends Controller
+{
+	public function getSeePrueba()
+    {
+        $see = new \Greenter\See();
+        $see->setService(SunatEndpoints::FE_BETA);
+        $see->setCertificate(file_get_contents(public_path().'/c3rt/certificate.pem'));
+		$see->setCredentials(env('CREDENTIALS_USER_FACTURADOR'), env('CREDENTIALS_PASSWORD_FACTURADOR'));
+       
+        return $see;
+    }
+
+    public function getSee()
+    {
+        $see = new \Greenter\See();
+        $see->setService(SunatEndpoints::FE_PRODUCCION);
+        $see->setCertificate(file_get_contents(public_path().'/c3rt/C20529233010.pem'));
+		$see->setCredentials(env('CREDENTIALS_USER_FACTURADOR'), env('CREDENTIALS_PASSWORD_FACTURADOR'));
+       
+        return $see;
+    }
+
+    public function getCompany()
+    {	
+        $company = new Company();
+
+        $address = new Address();
+        $address->setUbigueo('100101')
+            ->setDepartamento('HUANUCO')
+            ->setProvincia('HUANUCO')
+            ->setDistrito('HUANUCO')
+            ->setUrbanizacion('NONE')
+            ->setDireccion(env('DIRECCION_ENTIDAD'));
+
+        $company->setRuc(env('RUC_ENTIDAD'))
+            ->setRazonSocial(env('RAZON_SOC_ENTIDAD'))
+            ->setNombreComercial(env('NOM_COMERCIAL_ENTIDAD'))
+            ->setAddress($address);
+
+        return $company;
+    }
+
+    public function crearXmlCPE(Comprobante $comprobante)
+    {
+        //$comprobante = Comprobante::findOrFail($id);
+
+
+        $company = $this->getCompany();
+
+        $addressClient = new Address();
+
+        $client = new Client();
+
+        if(strlen($comprobante->NroDocumentoCliente) == 11){
+            $tipoDocumentoCliente = '6';
+        }
+        else{
+            $tipoDocumentoCliente = '1';
+        }
+
+        $addressClient//->setUbigueo('100101')
+            ->setDepartamento('')
+            ->setProvincia('')
+            ->setDistrito('')
+            ->setUrbanizacion('NONE')
+            ->setDireccion($comprobante->DireccionCliente);
+        $client->setTipoDoc($tipoDocumentoCliente)
+            ->setNumDoc($comprobante->NroDocumentoCliente)
+            ->setRznSocial($comprobante->NombreCliente)
+            ->setAddress($addressClient);
+
+        $fechaEmision = new \Datetime($comprobante->FechaEmision);
+        $invoice = new Invoice();
+        $invoice
+            ->setFecVencimiento($fechaEmision)
+            ->setUblVersion('2.1')
+            ->setTipoOperacion('0101')
+            ->setTipoDoc($comprobante->TipoComprobante)
+            ->setSerie($comprobante->SerieComprobante)
+            ->setCorrelativo($comprobante->NumeroComprobante)
+            ->setFechaEmision($fechaEmision)
+            ->setFormaPago(new FormaPagoContado())
+            ->setTipoMoneda('PEN')
+            ->setClient($client)
+            ->setCompany($company)
+            ->setMtoOperGravadas(0)
+            ->setMtoOperExoneradas($comprobante->TotalExonerada)
+            ->setMtoIGV(0)
+            ->setTotalImpuestos(0)
+            ->setSubTotal($comprobante->TotalExonerada)
+            ->setValorVenta($comprobante->TotalExonerada)
+            ->setMtoImpVenta($comprobante->TotalExonerada);
+
+        $detalle = ComprobanteDetalle::Where('NroComprobante',$comprobante->NroComprobante)->get();
+
+        $items = [];
+        foreach ($detalle as $item) {
+            $detail = new SaleDetail();
+            $detail->setCodProducto($item->dtIdProducto)
+                ->setUnidad('NIU')
+                ->setDescripcion($item->dtDescripcion)
+                ->setCantidad($item->dtCantidad)
+                ->setMtoValorUnitario($item->dtValorUnitario)
+                ->setMtoValorVenta($item->dtImporteVenta)
+                ->setMtoBaseIgv($item->dtImporteVenta)
+                ->setPorcentajeIgv(18)
+                ->setIgv(0)
+                ->setTipAfeIgv('20')
+                ->setTotalImpuestos(0)
+                ->setMtoPrecioUnitario($item->dtValorUnitario);
+            array_push($items, $detail);
+        }
+
+        $invoice->setDetails($items)
+            ->setLegends([
+                (new Legend())
+                    ->setCode('1000')
+                    ->setValue($comprobante->Letras)
+        ]);
+
+        $see = $this->getSee();
+        if (env('PRUEBA')) {
+            $see = $this->getSeePrueba();
+        }
+        $xmlFirmado = $see->getXmlSigned($invoice);
+        file_put_contents('comprobants/'.$invoice->getName().'.xml', $xmlFirmado);
+        $comprobante->xmlFile = $invoice->getName().".xml";
+        $comprobante->save();
+        return $invoice->getName();
+    }
+
+    public function sendSunatCPE(Request $request)
+    {
+        $comprobante = Comprobante::findOrFail($request->id);
+        if ($comprobante->Anulado) {
+            return "Comprobante Anulado ";
+        }
+        $xmlName = $this->crearXml($comprobante);
+        $see = $this->getSee();
+        if (env('PRUEBA')) {
+            $see = $this->getSeePrueba();
+        }
+
+        $result = $see->sendXmlFile(file_get_contents(public_path().'/comprobants/'.$xmlName.'.xml'));
+        if ($result->isSuccess()) {
+            $cdr = $result->getCdrResponse();
+            $comprobante->cdrFile = 'R-'.$xmlName.'.zip';
+            $comprobante->MensajeEnvioSunat = $cdr->getId()."|".$cdr->getCode()."|".$cdr->getDescription();
+            $comprobante->fechaEnvio = new \DateTime();
+
+            if (strrpos($cdr->getDescription(),'aceptada')) {
+                $comprobante->Estado = 1;
+                file_put_contents('comprobants/'.'R-'.$xmlName.'.zip',$result->getCdrZip());
+            }
+            else{
+                $comprobante->Estado = 0;
+            }
+
+            $comprobante->save();
+            $cdr->status = true;
+
+            $response = (object) [
+                'status' => true,
+                'cdrId' => $cdr->getId(),
+                'cdrCode' => $cdr->getCode(),
+                'cdrDesc' => $cdr->getDescription(),
+                'xmlFile' => $comprobante->xmlFile,
+                'cdrFile' => $comprobante->cdrFile,
+                'cdrNotes' => $cdr->getNotes()
+            ];
+            return json_encode($response);
+            
+
+        } else {
+            $error = $result->getError();
+            $response = (object) [
+                'status' => false,
+                'cdrId' => 0,
+                'cdrCode' => $error->getCode(),
+                'cdrDesc' => $error->getMessage()
+            ];
+            $comprobante->MensajeEnvioSunat = $comprobante->NroComprobante."|".$error->getCode()."|".$error->getMessage();
+            $comprobante->save();
+            return json_encode($response);
+            
+        }
+    }
+
+    public function crearXmlFacturaAnulado(Comprobante $comprobante)
+    {
+
+        // $from    = Carbon::parse($request->fecha)
+        //          ->startOfDay()        // 2018-09-29 00:00:00.000000
+        //          ->toDateTimeLocalString(); // 2018-09-29 00:00:00
+
+        // $to      = Carbon::parse($request->fecha)
+        //                  ->endOfDay()          // 2018-09-29 23:59:59.000000
+        //                  ->toDateTimeLocalString(); // 2018-09-29 23:59:59
+
+        
+        // $comprobante = Comprobante::findOrFail($request->id);
+
+        $numeracion = Numeracion::findOrFail(5);
+        $numero = str_pad($numeracion->nuNumero, 5, "0", STR_PAD_LEFT);
+
+        
+        $see = $this->getSee();
+        if (env('PRUEBA')) {
+            $see = $this->getSeePrueba();
+        }
+        $company = $this->getCompany();
+
+        $detial1 = new VoidedDetail();
+        $detial1->setTipoDoc('01')
+            ->setSerie($comprobante->SerieComprobante)
+            ->setCorrelativo($comprobante->NumeroComprobante)
+            ->setDesMotivoBaja($comprobante->GlosaAnulado);
+
+        $fechaEmision = new \Datetime($comprobante->FechaEmision);
+
+        $voided = new Voided();
+        $voided->setCorrelativo($numero)
+            ->setFecGeneracion($fechaEmision)
+            ->setFecComunicacion(new \DateTime())
+            ->setCompany($company)
+            ->setDetails([$detial1]);
+
+        $xmlFirmado = $see->getXmlSigned($voided);
+        file_put_contents('comprobants/'.$voided->getName().'.xml', $xmlFirmado);  
+        $comprobante->xmlFileAnulado = $voided->getName().".xml";
+
+        $numeracion->nuNumero = $numeracion->nuNumero + 1;
+        $numeracion->save();
+        $comprobante->save();
+
+        return  $voided->getName();
+
+        
+    }
+
+    public function sendSunatCPEAnulado(Request $request)
+    {
+        $comprobante = Comprobante::findOrFail($request->id);
+        $mensajeSunat = '';
+
+        if (!$comprobante->Anulado) {
+            return "Comprobante no Anulado";
+        }
+
+        $mindays = Carbon::now()->subDays(7)
+                                ->startOfDay()        // 2018-09-29 00:00:00.000000
+                                ->toDateTimeLocalString(); // 2018-09-29 00:00:00;
+
+        if ($comprobante->FechaEmision < $mindays) {
+            $response = (object) [
+                'status' => false,
+                'cdrId' => $comprobante->NroComprobante,
+                'cdrCode' => 'Fuera de Fecha',
+                'cdrDesc' => "No se puede anular Factura,esta fuera de fecha <br> Recuerda que solo tiene 7 dias para anular las facturas",
+            ];
+            $mensajeSunat = $comprobante->NroComprobante."|Fuera de Fecha|No se puede anular Factura,esta fuera de fecha <br> Recuerda que solo tiene 7 dias para anular las facturas";
+            $comprobante->MensajeEnvioAnuladoSunat = $mensajeSunat;
+            $comprobante->save();
+
+            return json_encode($response);
+        }
+
+        $xmlName = $this->crearXmlFacturaAnulado($comprobante);
+
+        $see = $this->getSee();
+        if (env('PRUEBA')) {
+            $see = $this->getSeePrueba();
+        }
+
+        $envio = $see->sendXmlFile(file_get_contents(public_path().'/comprobants/'.$xmlName.'.xml'));
+
+        if (!$envio->isSuccess()) {
+            $error = $envio->getError();
+            $response = (object) [
+                'status' => false,
+                'cdrId' => $comprobante->NroComprobante,
+                'cdrCode' => $error->getCode(),
+                'cdrDesc' => $error->getMessage(),
+            ];
+            $mensajeSunat = $comprobante->NroComprobante."|".$error->getCode()."|".$error->getMessage();
+            $comprobante->MensajeEnvioAnuladoSunat = $mensajeSunat;
+            $comprobante->save();
+            return json_encode($response);
+        }
+
+        $ticket = $envio->getTicket();
+
+        $result = $see->getStatus($ticket);
+
+        if (!$result->isSuccess())
+        {
+            $error = $result->getError();
+            $response = (object) [
+                'status' => false,
+                'cdrId' => $comprobante->NroComprobante,
+                'cdrCode' => $error->getCode(),
+                'cdrDesc' => $error->getMessage()
+            ];
+            $mensajeSunat = $comprobante->NroComprobante."|".$error->getCode()."|".$error->getMessage();
+            $comprobante->MensajeEnvioAnuladoSunat = $mensajeSunat;
+            $comprobante->save();
+            return json_encode($response);
+        }
+
+        $cdr = $result->getCdrResponse();
+        $comprobante->cdrFile = 'R-'.$xmlName.'.zip';
+        $mensajeSunat = $cdr->getId()."|".$cdr->getCode()."|".$cdr->getDescription();
+        $comprobante->fechaEnvioAnulado = new \DateTime();
+
+        if (strrpos($cdr->getDescription(),'aceptada')) {
+            $comprobante->EstadoAnulado = 1;
+            file_put_contents('comprobants/'.'R-'.$xmlName.'.zip',$result->getCdrZip());
+        }
+        else{
+            $comprobante->EstadoAnulado = 0;
+        }
+        $cdr->status = true;
+        $response = (object) [
+            'status' => true,
+            'cdrId' => $cdr->getId(),
+            'cdrCode' => $cdr->getCode(),
+            'cdrDesc' => $cdr->getDescription(),
+            'xmlFile' => $comprobante->xmlFile,
+            'cdrFile' => $comprobante->cdrFile,
+            'cdrNotes' => $cdr->getNotes()
+        ];
+        $mensajeSunat = $cdr->getId()."|".$cdr->getCode()."|".$cdr->getDescription();
+        $comprobante->MensajeEnvioAnuladoSunat = $mensajeSunat;
+        $comprobante->TicketSunat = $ticket;
+        $comprobante->save();
+        return json_encode($response);
+        
+    }
+}

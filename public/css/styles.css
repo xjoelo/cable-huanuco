@@ -1,0 +1,68 @@
+#box-factura{
+    border:solid 1px #02913F;
+    text-align:center;
+    padding: 5px  0px;
+
+}
+#box-factura h3{
+    background:#02913F;
+    color:#fff;
+    padding:4px;
+    font-size:15px;
+    margin: 0px;
+}
+hr{
+    border:solid 1px #02913F;
+    margin:2px;
+}
+thead tr{
+    background:#02913F;
+    color:#fff;
+}
+html{margin:15px 15px}
+
+.datos-empresa{
+    margin-bottom: -3px; 
+    display: block;
+    text-transform:uppercase;
+}
+h3.datos-empresa{
+    font-size: 14px;
+}
+h4.datos-empresa{
+    font-size: 11px;
+}
+span.datos-empresa{
+    font-size: 9px;
+}
+
+
+.datos-cliente{
+    margin-bottom: -3px; 
+    display: block;
+    text-transform:uppercase;
+}
+h3.datos-cliente{
+    font-size: 14px;
+}
+h4.datos-cliente{
+    font-size: 11px;
+}
+span.datos-cliente{
+    font-size: 11px;
+}
+
+
+.conceptos thead tr th,.conceptos tbody tr td,.conceptos tbody tr th{
+    padding:1px 5px;
+    font-size: 10px;
+}
+.letras{
+    border:solid 2px #02913F;
+    margin: 2px 20px;
+    border-left: none;
+    border-right: none;
+    width: 100%;
+    margin-bottom: 5px;
+    font-size: 10px;
+}
