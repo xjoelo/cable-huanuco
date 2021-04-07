@@ -224,7 +224,7 @@
 							<td class=" text-center">{{ comprobante.FechaEmision | formatFecha}}</td>
 							<td class="text-right">S/. {{ comprobante.TotalExonerada | formatMoney }}</td>
 							<td class="text-center">
-								<a :href="linkBase +'/facturacion/imprimir-pdf/'+comprobante.IdComprobante" target="printEvento" onclick="window.open(this.href, this.target, ' width=800, height=700, menubar=no');return false;" class="btn btn-xs btn-primary" >
+								<a :href="linkBase +'facturacion/imprimir-pdf/'+comprobante.IdComprobante" target="printEvento" onclick="window.open(this.href, this.target, ' width=800, height=700, menubar=no');return false;" class="btn btn-xs btn-primary" >
 									<i class="fas fa-print mr-2"></i>
 									Imprimir
 								</a>
