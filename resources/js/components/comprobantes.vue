@@ -287,7 +287,7 @@ export default {
     },
     filters: {
 		formatFecha: function (dates) {
-			return moment(dates).format('L');
+			return moment(dates).format("DD/MM/YYYY");
 		},
 		formatMoney: function(num){
 			return parseFloat(Math.round(num * 100) / 100).toFixed(2)
