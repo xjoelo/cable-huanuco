@@ -20,6 +20,10 @@ use Greenter\Xml\Builder\InvoiceBuilder;
 use Greenter\Model\Voided\Voided;
 use Greenter\Model\Voided\VoidedDetail;
 
+use Greenter\Model\Summary\Summary;
+use Greenter\Model\Summary\SummaryDetail;
+use Greenter\Model\Summary\SummaryPerception;
+
 use App\Comprobante;
 use App\ComprobanteDetalle;
 use App\Numeracion;
@@ -363,5 +367,203 @@ class SunatController extends Controller
         $comprobante->save();
         return json_encode($response);
         
+    }
+    public function crearXmlResumenAnulados($fecha)
+    {
+        $numeracion = Numeracion::findOrFail(4);
+
+        $numero = str_pad($numeracion->nuNumero, 5, "0", STR_PAD_LEFT);
+     
+        $from    = Carbon::parse($fecha)
+                        ->startOfDay()        // 2018-09-29 00:00:00.000000
+                        ->toDateTimeLocalString(); // 2018-09-29 00:00:00
+
+        $to      = Carbon::parse($fecha)
+                         ->endOfDay()          // 2018-09-29 23:59:59.000000
+                         ->toDateTimeLocalString(); // 2018-09-29 23:59:59
+        
+        $comprobantes = Comprobante::whereBetween('FechaEmision', [$from, $to])
+            ->Where('TipoComprobante','03')
+            ->Where('Estado',1)
+            ->Where('Anulado',1)
+            ->Where('EstadoAnulado',0)
+            ->get();
+
+
+
+        $see = $this->getSee();
+        if (env('PRUEBA')) {
+            $see = $this->getSeePrueba();
+        }
+
+        $company = $this->getCompany();
+
+        $boletas = [];
+        foreach ($comprobantes as $value) {
+            $detiail = new SummaryDetail();
+            $detiail->setTipoDoc('03')
+                    ->setSerieNro($value->NroComprobante)
+                    ->setEstado('3')
+                    ->setClienteTipo('1')
+                    ->setClienteNro($value->NroDocumentoCliente)
+                    ->setTotal($value->TotalExonerada)
+                    ->setMtoOperGravadas(0.0)
+                    ->setMtoOperInafectas(0.0)
+                    ->setMtoOperExoneradas($value->TotalExonerada)
+                    ->setMtoOperExportacion(0.0)
+                    ->setMtoOtrosCargos(0.0)
+                    ->setMtoIGV(0.0);
+
+            array_push($boletas, $detiail);
+        }
+        $fechaEmision = Carbon::parse($fecha); 
+
+        $resumen = new Summary();
+        $resumen->setFecGeneracion($fechaEmision)//FECHA DE GENERACION DE DOCUMENTOS ELECTRONICOS
+            ->setFecResumen(new \DateTime)//FECHA DE GENERACION Y ENVIO DEL RESUMEN
+            ->setCorrelativo($numero)
+            ->setCompany($company)
+            ->setDetails($boletas);
+
+        $xmlFirmado = $see->getXmlSigned($resumen);
+
+        file_put_contents('comprobants/'.$resumen->getName().'.xml', $xmlFirmado);  
+        $xmlName =  $resumen->getName().'.xml';
+
+        foreach ($comprobantes as $key => $value) {
+            $value->xmlFileAnulado = $xmlName;
+            $value->save();
+        }
+        // $comprobantes->update(['xmlFileAnulado'=>$xmlName]);
+
+        $numeracion->nuNumero = $numeracion->nuNumero + 1;
+        $numeracion->save();
+
+        return  $resumen->getName();
+
+    }
+
+
+    public function sendSunatResumenAnulado(Request $request)
+    {
+        $mindays = Carbon::now()->subDays(7)
+                                ->startOfDay()        // 2018-09-29 00:00:00.000000
+                                ->toDateTimeLocalString(); // 2018-09-29 00:00:00;
+
+        $fechaEmision = Carbon::parse($request->fecha);
+
+        if ($fechaEmision < $mindays) {
+            $response = (object) [
+                'status' => false,
+                'cdrId' => $comprobante->NroComprobante,
+                'cdrCode' => 'Fuera de Fecha',
+                'cdrDesc' => "No se puede anular Factura,esta fuera de fecha <br> Recuerda que solo tiene 7 dias para anular las facturas",
+            ];
+            // $mensajeSunat = $comprobante->NroComprobante."|Fuera de Fecha|No se puede anular Factura,esta fuera de fecha <br> Recuerda que solo tiene 7 dias para anular las facturas";
+            // $comprobante->MensajeEnvioAnuladoSunat = $mensajeSunat;
+            // $comprobante->save();
+
+            return json_encode($response);
+        }
+        $from    = Carbon::parse($fecha)
+                        ->startOfDay()        // 2018-09-29 00:00:00.000000
+                        ->toDateTimeLocalString(); // 2018-09-29 00:00:00
+
+        $to      = Carbon::parse($fecha)
+                         ->endOfDay()          // 2018-09-29 23:59:59.000000
+                         ->toDateTimeLocalString(); // 2018-09-29 23:59:59
+        
+        $comprobantes = Comprobante::whereBetween('FechaEmision', [$from, $to])
+            ->Where('TipoComprobante','03')
+            ->Where('Estado',1)
+            ->Where('Anulado',1)
+            ->Where('EstadoAnulado',0)
+            ->get();
+
+        if (!$comprobantes) {
+            $response = (object) [
+                'status' => false,
+                'cdrId' => "Anular boletas",
+                'cdrCode' => 'Vacio',
+                'cdrDesc' => "no se encontraron boletas por anular",
+            ];
+            return json_encode($response);
+        }
+
+
+        $xmlName = $this->crearXmlResumenAnulados($request->fecha);
+
+        $see = $this->getSee();
+        if (env('PRUEBA')) {
+            $see = $this->getSeePrueba();
+        }
+
+        $envio = $see->sendXmlFile(file_get_contents(public_path().'/comprobants/'.$xmlName.'.xml'));
+
+        if (!$envio->isSuccess()) {
+            $error = $envio->getError();
+            $response = (object) [
+                'status' => false,
+                'cdrId' => $xmlName,
+                'cdrCode' => $error->getCode(),
+                'cdrDesc' => $error->getMessage()
+            ];
+            return json_encode($response);
+        }
+        $ticket = $envio->getTicket();
+        $res = $see->getStatus($ticket);
+        if (!$res->isSuccess()) {
+            $error = $res->getError();
+            $response = (object) [
+                'status' => false,
+                'cdrId' =>  $xmlName,
+                'cdrCode' => $error->getCode(),
+                'cdrDesc' => $error->getMessage()
+            ];
+            return json_encode($response);
+
+        }
+        
+
+        $cdr = $res->getCdrResponse();
+        
+            
+        $MensajeEnvioAnuladoSunat = $cdr->getId()."|".$cdr->getCode()."|".$cdr->getDescription();
+
+        if (strrpos($cdr->getDescription(),'aceptado')) {
+            foreach ($comprobantes as $comprobante) {
+                $comprobante->EstadoAnulado = 1;
+                $comprobante->cdrFileAnulado = 'R-'.$xmlName.'.zip';
+                $comprobante->fechaEnvioAnulado = new \DateTime();
+                $comprobante->save();
+            }
+            
+            file_put_contents('comprobants/'.'R-'.$xmlName.'.zip',$result->getCdrZip());
+        }
+        else{
+            foreach ($comprobantes as $comprobante) {
+                $comprobante->EstadoAnulado = 1;
+            }
+        }
+        $cdr->status = true;
+        $response = (object) [
+            'status' => true,
+            'cdrId' => $cdr->getId(),
+            'cdrCode' => $cdr->getCode(),
+            'cdrDesc' => $cdr->getDescription(),
+            'xmlFile' => $comprobante->xmlFile,
+            'cdrFile' => $comprobante->cdrFile,
+            'cdrNotes' => $cdr->getNotes()
+        ];
+        $mensajeSunat = $cdr->getId()."|".$cdr->getCode()."|".$cdr->getDescription();
+        foreach ($comprobantes as $comprobante) {
+            $comprobante->MensajeEnvioAnuladoSunat = $mensajeSunat;
+            $comprobante->TicketSunat = $ticket;
+            $comprobante->save();
+        }
+        return json_encode($response);
+        // return xmlName;
+
+
     }
 }

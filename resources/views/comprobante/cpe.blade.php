@@ -22,7 +22,7 @@
                     <h4 class="datos-empresa">{{ env('RAZON_SOC_ENTIDAD') }}</h4>
                     <span class="datos-empresa">{{ env('DIRECCION_ENTIDAD') }}</span>
                     <span class="datos-empresa">{{ env('UBIGEO_ENTIDAD') }}</span>
-
+                    <span class="datos-empresa">Telf:062-514443 | Cel:947424210 -947424220</span>
                 </td>
                 <td class="text-center">
                     <div id="box-factura">

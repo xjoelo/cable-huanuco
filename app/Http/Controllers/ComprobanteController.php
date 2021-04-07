@@ -57,4 +57,36 @@ class ComprobanteController extends Controller
 
         return $pdf->stream();
 	}
+	public function list(Request $request)
+	{	 
+		if(strlen($request->fechaEmision) > 5){
+			$from    = Carbon::parse($request->fechaEmision)
+			                 ->startOfDay()        // 2018-09-29 00:00:00.000000
+			                 ->toDateTimeLocalString(); // 2018-09-29 00:00:00
+
+			$to      = Carbon::parse($request->fechaEmision)
+			                 ->endOfDay()          // 2018-09-29 23:59:59.000000
+			                 ->toDateTimeLocalString(); // 2018-09-29 23:59:59
+
+			//$fecha = Carbon::parse("$request->fecha")->format('Y-m-d');
+
+			$comprobantes = Comprobante::whereBetween('FechaEmision', [$from, $to])->orderBy('NumeroComprobante','asc')->paginate(15);
+			return $comprobantes;
+		}
+		else{
+			$date = Carbon::now();
+			$fecha = $date->format('Y-m-d'); 
+			$from    = Carbon::parse($fecha)
+			                 ->startOfDay()        // 2018-09-29 00:00:00.000000
+			                 ->toDateTimeLocalString(); // 2018-09-29 00:00:00
+
+			$to      = Carbon::parse($fecha)
+			                 ->endOfDay()          // 2018-09-29 23:59:59.000000
+			                 ->toDateTimeLocalString(); // 2018-09-29 23:59:59
+
+			$comprobantes = Comprobante::whereBetween('FechaEmision', [$from, $to])->orderBy('NumeroComprobante','asc')->paginate(15);
+			return $comprobantes;
+		}
+
+	}
 }
