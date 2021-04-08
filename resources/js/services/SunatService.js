@@ -11,6 +11,15 @@ const SunatService =  {}
 // 	.catch(error  => error.data)
 	
 // }
+SunatService.sendComprobante = function(idComprobante){
+	return axios.get(configService.apiUrl + 'facturacion/enviar-sunat/'+idComprobante)
+	.then(function (response) {
+		return response.data
+	})
+	.catch(error  => error.response.data)
+}
+
+
 
 
 SunatService.sendGuia = function (data) {
@@ -35,6 +44,18 @@ SunatService.listDate = function (data) {
 	})
 	.catch(error  => error.response.data)
 }
+
+SunatService.listDateAllNotSunat= function (data) {
+	return axios({
+		method: 'post',
+		url : configService.apiUrl + 'comprobantes/listar-fecha-ns',
+		data
+	}).then(function (response) {
+		return response.data
+	})
+	.catch(error  => error.response.data)
+}
+
 
 export default SunatService
 

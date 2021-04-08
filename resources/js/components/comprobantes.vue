@@ -153,16 +153,85 @@
 				</div>
 			</div>
 		</div>
+		<div class="modal fade" id="modalSunatMasivo" tabindex="-1" role="dialog" aria-labelledby="" aria-hidden="true">
+            <div class="modal-dialog modal-600" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="exampleModalLabel">
+                            <i class="fa fa-cloud-download mr-2"></i>
+                            Envio Masivo
+                        </h5>
+                    </div>
+                    <div class="modal-body">
+                        <template v-if="listResultsSend">
+                            <div class="row">
+                                <div v-for="(comprobante,key) in listResultsSend" class="col-12 col-sm-6 col-md-4 p-1">
+                                    <template v-if="comprobante.status">
+                                        <button  class="btn btn-sm btn-block btn-success" type="button" >
+                                            {{ comprobante.nroComprobante }}
+                                            <i  class="ml-3 fa fa-check-circle text-white " style="font-size:15px"></i>
+                                        </button>
+                                    </template>
+                                    <template v-else>
+                                        <button  class="btn btn-sm btn-block btn-warning" type="button" >
+                                            {{ comprobante.nroComprobante }}
+                                            <i  class="ml-3 fa fa-spinner rotate-refresh text-white " style="font-size:15px"></i>
+                                        </button>
+                                    </template>
+                                    <table width="100%" class="min-table table-bordered">
+                                        <thead>
+                                            <tr>
+                                                <th>Cod.</th>
+                                                <th>Mensaje</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td> {{ comprobante.cdrCode}} </td>
+                                                <td class="multinine"> {{ comprobante.cdrDesc }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+    
+                        </template>
+                    </div>
+                    <div class="modal-footer">
+                        <template v-if="terminoEnviado == 1">
+                            <button type="button" class="btn btn-danger btn-sm " data-dismiss="modal">
+                                <i class="mr-1 fa fa-times"></i> 
+                                Cerrar
+                            </button>
+                        </template>
+                            
+                    </div>
+                </div>
+            </div>
+        </div>
+
 		<div class="col-12 col-md-4">
 			<div class="input-group mb-3">
 				<input type="date" class="form-control" v-model="fechaEmision" >
 				<div class="input-group-append">
 					<button class="btn btn-primary" type="button" @click="getListComprobantesDate">
-						<i class="fas fa-paper-plane mr-2"></i>
+						<i class="fas fa-search mr-2"></i>
 						Buscar
 					</button>
 				</div>
 			</div>
+		</div>
+		<div class="col-12 col-md-8 text-right">
+			<button class="btn btn-md btn-success" @click="sendSunatMasivo()">
+				<i class="fas fa-upload mr-2"></i>
+				Enviar CPE's
+			</button><!-- 
+			<button class="btn btn-md btn-info">
+				<i class="fas fa-upload mr-2"></i>
+				Enviar Facturas Anulados
+			</button> -->
+			
+
 		</div>
 		<div class="col-12">
 			<pagination :data="listComprobantesDate" @pagination-change-page="getListComprobantesDate"></pagination>
@@ -283,6 +352,14 @@ export default {
         	fechaEmision : null,
         	linkBase:'',
         	comprobanteSelected:null,
+
+        	listResultsSend:[],
+        	sendMasivo:false,
+        	listCpeNoSunat:null,
+        	loadResponse:null,
+            responseSunat:null,
+            enviadoSunat:false,
+            terminoEnviado:false,
         }
     },
     filters: {
@@ -337,7 +414,81 @@ export default {
     	splitText(text){
         	var a = text.split("|")
         	return a;
-        }
+        },
+        sendSunatMasivo(){
+            let me = this
+            
+            var enviado = 0
+            me.sendMasivo = true
+            var data = {
+            	fechaEmision : this.fechaEmision,
+            }
+            me.listCpeNoSunat=null
+			me.listResultsSend = []
+            SunatService.listDateAllNotSunat(data).then(res =>{
+    			me.listCpeNoSunat = res
+    			var listaOtros = res
+    			if (!me.listCpeNoSunat.length) {
+	                Swal.fire(
+	                    'Error',
+	                    'No se encontraron comprobantes pendientes de envio.',
+	                    'error'
+	                )
+	                return;
+	            }
+	            // var listaOtros = me.listCpeNoSunat
+	            me.terminoEnviado = 0
+	            $('#modalSunatMasivo').modal({backdrop: 'static', keyboard: false}).css('z-index', 1090).css('background','rgba(0, 0, 0, 0.7)')
+	            Object.keys(me.listCpeNoSunat).forEach(function(key) {
+
+	                if(me.listCpeNoSunat[key].Estado != 1 ){
+	                    enviado = 1
+	                    
+	                    SunatService.sendComprobante(me.listCpeNoSunat[key].IdComprobante).then(res =>{
+	                        me.responseSunat = res
+	                        me.loadResponse=null
+	                        if (me.responseSunat.status == 1 ){
+	                            me.enviadoSunat = true 
+	                        }
+	                        else{
+	                            me.enviadoSunat = false
+	                        }
+	                        me.listResultsSend.push({
+	                            'nroComprobante' : me.listCpeNoSunat[key].NroComprobante,
+	                            'cdrId' : me.responseSunat.cdrId,
+	                            'cdrDesc' : me.responseSunat.cdrDesc,
+	                            'cdrCode' : me.responseSunat.cdrCode,
+	                            'status' :me.responseSunat.status
+	                        })
+	                        console.log(me.listResultsSend.length)
+	                        if (me.listResultsSend.length == me.listCpeNoSunat.length) {
+	                        	me.terminoEnviado=1
+	                        }
+	                        enviado = 0
+	                        // console.log(me.listResultsSend)
+	                    })
+	                    
+	                   
+	                    
+	                        
+	                }
+	            })
+	            // me.terminoEnviado=1
+    		})
+
+            
+
+            
+
+           
+
+	            
+
+            
+
+
+        },
+
     }
 };
 </script>
@@ -349,5 +500,7 @@ export default {
 		padding: 2px 10px !important;
 		font-size: 12px !important;
 	}
-
+	.modal-600{
+		width: 700px !important;
+	}
 </style>

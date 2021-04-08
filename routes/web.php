@@ -27,6 +27,8 @@ Route::get('/facturacion/enviar/anulado/boleta/{fecha}', 'SunatController@anular
 Route::get('/facturacion/generar-xml-b/{fecha}', 'SunatController@sendSunatResumenAnulado')->name('facturacion.crearXmlB');
 
 Route::post('/comprobantes/listar-fecha','ComprobanteController@list');
+Route::post('/comprobantes/listar-fecha-ns','ComprobanteController@listNoSunat');
+
 Route::get('/facturacion/imprimir-pdf/{id}','ComprobanteController@show');
 
 Route::view('/','comprobantes');

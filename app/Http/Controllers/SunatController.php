@@ -167,7 +167,7 @@ class SunatController extends Controller
         if ($comprobante->Anulado) {
             return "Comprobante Anulado ";
         }
-        $xmlName = $this->crearXml($comprobante);
+        $xmlName = $this->crearXmlCPE($comprobante);
         $see = $this->getSee();
         if (env('PRUEBA')) {
             $see = $this->getSeePrueba();
