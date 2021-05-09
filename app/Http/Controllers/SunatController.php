@@ -185,7 +185,7 @@ class SunatController extends Controller
                 file_put_contents('comprobants/'.'R-'.$xmlName.'.zip',$result->getCdrZip());
             }
             else{
-                $comprobante->Estado = 0;
+                $comprobante->Estado = 1;
             }
 
             $comprobante->save();
@@ -204,6 +204,10 @@ class SunatController extends Controller
             
 
         } else {
+            if (strrpos($cdr->getDescription(),'previamente')) {
+                $comprobante->Estado = 1;
+
+            }
             $error = $result->getError();
             $response = (object) [
                 'status' => false,
