@@ -15,4 +15,11 @@ class Comprobante extends Model
 	protected $dateFormat = 'Y-m-d\TH:i:s';
 
 	protected $dates = ['FechaEmision'];
+	
+	public function notacredito()
+    {
+        return $this->hasOne('App\NotaCredito','idComprobanteAfectado');
+    }
+	
+
 }

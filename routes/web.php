@@ -30,5 +30,7 @@ Route::post('/comprobantes/listar-fecha','ComprobanteController@list');
 Route::post('/comprobantes/listar-fecha-ns','ComprobanteController@listNoSunat');
 
 Route::get('/facturacion/imprimir-pdf/{id}','ComprobanteController@show');
-
+Route::get('/nota-credito/imprimir-pdf/{id}','NotaCreditoDetalleController@showPdf');
+Route::get('/nota-credito/crear/{id}','NotaCreditoDetalleController@setNotaCredito');
+Route::get('/nota-credito/enviar-sunat/{id}', 'SunatController@sendNCSunat')->name('nota.envio.sunat');
 Route::view('/','comprobantes');

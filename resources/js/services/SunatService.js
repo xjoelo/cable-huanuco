@@ -18,6 +18,13 @@ SunatService.sendComprobante = function(idComprobante){
 	})
 	.catch(error  => error.response.data)
 }
+SunatService.sendNotaCredito = function(idComprobante){
+	return axios.get(configService.apiUrl + 'nota-credito/enviar-sunat/'+idComprobante)
+	.then(function (response) {
+		return response.data
+	})
+	.catch(error  => error.response.data)
+}
 
 
 

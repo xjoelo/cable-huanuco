@@ -248,6 +248,8 @@
 							<th scope="col">Imprimir</th>
 							<th class="bg-light text-dark"><img :src="linkBase + 'img/sunat_logo.png'"   height="20px" alt=""> SUNAT</th>
 							<th scope="col">Archivos</th>
+							<th scope="col">Nota de Credito</th>
+							<th scope="col">Anular</th>
 							
 						</tr>
 					</thead>
@@ -327,6 +329,35 @@
 									</a>
 								</template>
 								
+							</td>
+							<td>
+								<template v-if="comprobante.nota_credito">
+									<span class="badge badge-success" style="font-size: 12px;">NC - {{comprobante.nota_credito.nroComprobante }}</span>
+									<a :href="linkBase +'nota-credito/imprimir-pdf/'+comprobante.nota_credito.id" target="printEventoNC" onclick="window.open(this.href, this.target, ' width=800, height=700, menubar=no');return false;" class="btn btn-xs btn-primary" >
+										<i class="fas fa-print mr-2"></i>
+										Imprimir
+									</a><br>
+									<a v-if="comprobante.nota_credito.enviadoSunat == '0' " :href="linkBase +'nota-credito/enviar-sunat/'+comprobante.nota_credito.id"  class="btn btn-xs btn-warning" >
+										<i class="fas fa-print mr-2"></i>
+										ENVIAR A SUNAT
+									</a>
+									
+
+								</template>
+								<template v-else>
+
+									<a :href="'/nota-credito/crear/'+comprobante.IdComprobante" class="btn btn-sm btn-danger">
+										<i class="fas fa-ban"></i>
+										Anular Operación
+									</a>
+								</template>
+								
+							</td>
+							<td class="text-center" >
+								<button v-if="comprobante.estado == 1" class="btn btn-danger btn-sm">
+									<i class="fas fa-trash-alt mr-2"></i>
+									Anular
+								</button>
 							</td>
 						</tr>
 						

@@ -70,7 +70,7 @@ class ComprobanteController extends Controller
 
 			//$fecha = Carbon::parse("$request->fecha")->format('Y-m-d');
 
-			$comprobantes = Comprobante::whereBetween('FechaEmision', [$from, $to])->orderBy('NumeroComprobante','asc')->paginate(15);
+			$comprobantes = Comprobante::with('notaCredito')->whereBetween('FechaEmision', [$from, $to])->orderBy('NumeroComprobante','asc')->paginate(15);
 			return $comprobantes;
 		}
 		else{
@@ -84,7 +84,7 @@ class ComprobanteController extends Controller
 			                 ->endOfDay()          // 2018-09-29 23:59:59.000000
 			                 ->toDateTimeLocalString(); // 2018-09-29 23:59:59
 
-			$comprobantes = Comprobante::whereBetween('FechaEmision', [$from, $to])->orderBy('NumeroComprobante','asc')->paginate(15);
+			$comprobantes = Comprobante::with('notaCredito')->whereBetween('FechaEmision', [$from, $to])->orderBy('NumeroComprobante','asc')->paginate(15);
 			return $comprobantes;
 		}
 
